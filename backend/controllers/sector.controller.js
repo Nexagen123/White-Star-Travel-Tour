@@ -16,6 +16,10 @@ import {
   holdSkyPassAvailableSeats,
 } from "../utils/Sky-Pass.js";
 import { applyPricingRules } from "../utils/applyPricingRules.js";
+import {
+  getCachedInventory as getKhushabInventory,
+  normalizeKhushabGroup,
+} from "../utils/Khushab-Travels.js";
 
 const normalizeSector = (sector) => {
   if (!sector) return null;
@@ -772,6 +776,32 @@ export const getUnifiedGroups = async (req, res) => {
     }
 
     /* ===============================
+       Fetch Khushab Travels groups (server-side cache)
+    =============================== */
+    let khushabGroups = [];
+    try {
+      const rawKhushab = await getKhushabInventory("groups");
+      khushabGroups = rawKhushab
+        .filter((group) => group.available_seats > 0)
+        .map((group) => {
+          const normalized = normalizeKhushabGroup(group, airlines);
+          return { ...normalized, sector: normalizeSector(normalized.sector) };
+        })
+        .filter((group) => {
+          if (!group.dept_date) return true;
+          const depDate = new Date(group.dept_date);
+          depDate.setHours(0, 0, 0, 0);
+          return depDate >= today;
+        });
+    } catch (khushabErr) {
+      // Non-fatal — other sources are still returned
+      console.error(
+        "Khushab Travels fetch for unified groups failed:",
+        khushabErr.message,
+      );
+    }
+
+    /* ===============================
        1️⃣2️⃣ Response
     =============================== */
     const adminGroupsData = cacheDoc.data.map((g) => ({
@@ -785,6 +815,7 @@ export const getUnifiedGroups = async (req, res) => {
       ...alHaiderGroups,
       ...travelNetworkGroups,
       ...abidAirGroups,
+      ...khushabGroups,
     ];
 
     /* ===============================

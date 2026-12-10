@@ -694,8 +694,10 @@ function DetailsModal({ booking, onClose, canManage, onExtendHold, onSaveDiscoun
         ? "Travel Network"
         : booking.packageSource === "abid-air"
             ? "Abid Air International"
-            : "Local Package";
-    const isExternalSource = ["travel-network", "abid-air"].includes(booking.packageSource || "");
+            : booking.packageSource === "khushab"
+                ? "Khushab Travels"
+                : "Local Package";
+    const isExternalSource = ["travel-network", "abid-air", "khushab"].includes(booking.packageSource || "");
     const sourceBadgeStyle: React.CSSProperties = {
         display: "inline-flex",
         alignItems: "center",
@@ -926,9 +928,9 @@ function DetailsModal({ booking, onClose, canManage, onExtendHold, onSaveDiscoun
                                     <span>Discount</span><strong>-PKR {totalDiscount.toLocaleString()}</strong>
                                 </div>
                             )}
-                            {["travel-network", "abid-air"].includes(booking.packageSource || "") && (booking.supplierDiscount ?? 0) > 0 && (
+                            {["travel-network", "abid-air", "khushab"].includes(booking.packageSource || "") && (booking.supplierDiscount ?? 0) > 0 && (
                                 <div style={{ fontSize: "0.8rem", display: "flex", justifyContent: "space-between", marginTop: "6px", color: "#0369A1", fontWeight: 600 }}>
-                                    <span>Supplier Discount ({booking.packageSource === "abid-air" ? "Abid Air" : "Travel Network"})</span><strong>PKR {(booking.supplierDiscount as number).toLocaleString()}</strong>
+                                    <span>Supplier Discount ({booking.packageSource === "abid-air" ? "Abid Air" : booking.packageSource === "khushab" ? "Khushab Travels" : "Travel Network"})</span><strong>PKR {(booking.supplierDiscount as number).toLocaleString()}</strong>
                                 </div>
                             )}
                             <div style={{ fontSize: "0.9rem", display: "flex", justifyContent: "space-between", paddingTop: "9px", borderTop: "1px solid #E2E8F0", marginTop: "8px", fontWeight: 800, color: "#0F172A" }}>
@@ -971,6 +973,8 @@ function DetailsModal({ booking, onClose, canManage, onExtendHold, onSaveDiscoun
                             {booking.packageSource === "travel-network" && detailItem("TNT Booking", travelNetworkBookingId || "Pending / N/A")}
                             {booking.packageSource === "abid-air" && detailItem("Abid Air Booking", booking.supplierBookingId || "Pending / N/A")}
                             {booking.packageSource === "abid-air" && detailItem("Supplier Status", booking.supplierBookingStatus || "Pending")}
+                            {booking.packageSource === "khushab" && detailItem("Khushab Booking", booking.supplierBookingId || "Pending / N/A")}
+                            {booking.packageSource === "khushab" && detailItem("Supplier Status", booking.supplierBookingStatus || "Pending")}
                             {/* {detailItem("Available Rooms", packageDetails?.availableRooms ?? "N/A")} */}
                             {/* {detailItem("Package Source", booking.packageSource || "N/A")} */}
                             {/* {detailItem("Group Ticket", packageDetails?.selectedGroupTicketId || "N/A")} */}
@@ -1107,7 +1111,7 @@ function StatusModal({ modalData, onClose, onSuccess }: any) {
             } else if (modalData.type === "overall") {
                 const overallPayload: any = { status: formData.status };
                 if (
-                    ["travel-network", "abid-air"].includes(modalData.booking?.packageSource || "") &&
+                    ["travel-network", "abid-air", "khushab"].includes(modalData.booking?.packageSource || "") &&
                     formData.status === "Confirmed"
                 ) {
                     overallPayload.supplierDiscount = formData.supplierDiscount ?? 0;
@@ -1190,9 +1194,9 @@ function StatusModal({ modalData, onClose, onSuccess }: any) {
                                 <option value="Pending">Pending</option><option value="Confirmed" disabled={isAlreadyConfirmed}>Confirmed{isAlreadyConfirmed ? " (already confirmed)" : ""}</option>
                                 <option value="In Progress">In Progress</option><option value="Completed">Completed</option><option value="Cancelled">Cancelled</option>
                             </select>
-                            {["travel-network", "abid-air"].includes(modalData.booking?.packageSource || "") && formData.status === "Confirmed" && (() => {
+                            {["travel-network", "abid-air", "khushab"].includes(modalData.booking?.packageSource || "") && formData.status === "Confirmed" && (() => {
                                 const isAbid = modalData.booking?.packageSource === "abid-air";
-                                const supplierLabel = isAbid ? "Abid Air" : "Travel Network";
+                                const supplierLabel = isAbid ? "Abid Air" : modalData.booking?.packageSource === "khushab" ? "Khushab Travels" : "Travel Network";
                                 return (
                                     <div>
                                         <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#64748B", textTransform: "uppercase", letterSpacing: "0.5px", display: "block", marginBottom: "4px" }}>

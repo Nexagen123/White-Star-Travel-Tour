@@ -33,6 +33,8 @@ import groupPricingRuleRoutes from "./routes/groupPricingRule.routes.js";
 import packageVisibilityRoutes from "./routes/packageVisibility.routes.js";
 import travelNetworkMarginRoutes from "./routes/travelNetworkMargin.routes.js";
 import abidAirRoutes from "./routes/abidAir.routes.js";
+import khushabRoutes from "./routes/khushab.routes.js";
+import { getCachedInventory as warmKhushabInventory } from "./utils/Khushab-Travels.js";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -94,6 +96,10 @@ app.use("/api/activity-logs", activityLogRoutes);
 app.use("/api/package-visibility", packageVisibilityRoutes);
 app.use("/api/travel-network-margin", travelNetworkMarginRoutes);
 app.use("/api/abidair", abidAirRoutes);
+app.use("/api/khushab", khushabRoutes);
+
+/* Load Khushab inventory up front: the first fetch spans several pages */
+warmKhushabInventory("groups");
 // Sabaoon integration removed. Only Al-Haider API is used for group data.
 
 /* 🔥 Start Expiry Cron Job */

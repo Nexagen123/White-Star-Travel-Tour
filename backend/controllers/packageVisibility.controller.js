@@ -24,7 +24,7 @@ export const getVisibilityBySource = async (req, res) => {
   try {
     const { source } = req.params;
 
-    if (!["local-db", "travel-network", "abid-air"].includes(source)) {
+    if (!["local-db", "travel-network", "abid-air", "khushab"].includes(source)) {
       return res.status(400).json({
         success: false,
         message: "Invalid source. Must be 'local-db', 'travel-network', or 'abid-air'",
@@ -73,7 +73,7 @@ export const togglePackageVisibility = async (req, res) => {
       });
     }
 
-    if (!["local-db", "travel-network", "abid-air"].includes(source)) {
+    if (!["local-db", "travel-network", "abid-air", "khushab"].includes(source)) {
       return res.status(400).json({
         success: false,
         message: "Invalid source",
@@ -122,30 +122,24 @@ export const bulkUpdateVisibility = async (req, res) => {
       });
     }
 
-    const results = [];
+    const results = updates.filter(
+      ({ packageId, source, isVisible }) =>
+        packageId && source && typeof isVisible === "boolean",
+    );
 
-    for (const update of updates) {
-      const { packageId, source, isVisible, externalId } = update;
-
-      if (!packageId || !source || typeof isVisible !== "boolean") {
-        continue;
-      }
-
-      let record = await PackageVisibility.findOne({ packageId, source });
-
-      if (record) {
-        record.isVisible = isVisible;
-        await record.save();
-      } else {
-        record = await PackageVisibility.create({
-          packageId,
-          source,
-          externalId: externalId || packageId,
-          isVisible,
-        });
-      }
-
-      results.push(record);
+    if (results.length) {
+      await PackageVisibility.bulkWrite(
+        results.map(({ packageId, source, isVisible, externalId }) => ({
+          updateOne: {
+            filter: { packageId, source },
+            update: {
+              $set: { isVisible },
+              $setOnInsert: { externalId: externalId || packageId },
+            },
+            upsert: true,
+          },
+        })),
+      );
     }
 
     res.json({

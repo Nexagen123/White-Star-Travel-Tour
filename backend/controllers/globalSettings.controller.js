@@ -180,7 +180,7 @@ export const addTimeSlab = async (req, res) => {
         
         // Validate api_key if provided
         if (api_key) {
-            const validKeys = ["admin", "al-haider", "travel-network", "skypass", "abid-air"];
+            const validKeys = ["admin", "al-haider", "travel-network", "skypass", "abid-air", "khushab"];
             if (!validKeys.includes(api_key)) {
                 return res.status(400).json({
                     success: false,
@@ -294,7 +294,7 @@ export const updateTimeSlab = async (req, res) => {
 
         // Validate api_key if provided
         if (api_key) {
-            const validKeys = ["admin", "al-haider", "travel-network", "skypass", "abid-air"];
+            const validKeys = ["admin", "al-haider", "travel-network", "skypass", "abid-air", "khushab"];
             if (!validKeys.includes(api_key)) {
                 return res.status(400).json({
                     success: false,
@@ -486,7 +486,7 @@ export const deleteTimeSlab = async (req, res) => {
 
         // Validate api_key if provided
         if (api_key) {
-            const validKeys = ["admin", "al-haider", "travel-network", "skypass", "abid-air"];
+            const validKeys = ["admin", "al-haider", "travel-network", "skypass", "abid-air", "khushab"];
             if (!validKeys.includes(api_key)) {
                 return res.status(400).json({
                     success: false,

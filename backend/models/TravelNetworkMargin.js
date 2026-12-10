@@ -16,7 +16,7 @@ const travelNetworkMarginSchema = new mongoose.Schema(
     },
     source: {
       type: String,
-      enum: ["travel-network", "abid-air"],
+      enum: ["travel-network", "abid-air", "khushab"],
       default: "travel-network",
       required: true,
     },

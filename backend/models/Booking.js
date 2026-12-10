@@ -39,6 +39,10 @@ const passengerSchema = new mongoose.Schema({
     type: String,
     required: false,
   },
+  gender: {
+    type: String,
+    required: false,
+  },
   nationality: {
     type: String,
     required: true,
@@ -249,7 +253,7 @@ const bookingSchema = new mongoose.Schema(
 
     source: {
       type: String,
-      enum: ["al-haider", "admin", "travel-network", "skypass", "abid-air"],
+      enum: ["al-haider", "admin", "travel-network", "skypass", "abid-air", "khushab"],
     },
 
     // Generic external-supplier handoff fields (used by Abid Air)
@@ -377,6 +381,10 @@ const bookingSchema = new mongoose.Schema(
     },
     skypassErrorDetails: {
       type: mongoose.Schema.Types.Mixed,
+    },
+    externalBookingMessage: {
+      type: String,
+      default: "",
     },
   },
   {

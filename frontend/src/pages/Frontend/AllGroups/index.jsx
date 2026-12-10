@@ -210,6 +210,7 @@ export default function AllGroups({ headerType, header, searchParams }) {
         bookedSeatsRes,
         marginRes,
         abidMarginRes,
+        khushabMarginRes,
       ] = await Promise.allSettled([
         axiosInstance.get("/umrahpackages/"),
         axiosInstance.get("/group-ticketing"),
@@ -224,6 +225,13 @@ export default function AllGroups({ headerType, header, searchParams }) {
         axiosInstance
           .get("/travel-network-margin", {
             params: { source: "abid-air" },
+          })
+          .catch(() => ({
+            data: { success: true, data: { marginAmount: 0 } },
+          })),
+        axiosInstance
+          .get("/travel-network-margin", {
+            params: { source: "khushab" },
           })
           .catch(() => ({
             data: { success: true, data: { marginAmount: 0 } },
@@ -363,6 +371,7 @@ export default function AllGroups({ headerType, header, searchParams }) {
               };
           const isTravelNetwork = pkg.packageSource === "travel-network";
           const isAbidAir = isAbidAirPackage(pkg);
+          const isKhushab = pkg.packageSource === "khushab";
 
           // For external supplier packages (Travel Network / Abid Air), apply
           // the admin-configured margin on top of each room price. We keep
@@ -378,7 +387,12 @@ export default function AllGroups({ headerType, header, searchParams }) {
                   abidMarginRes.status === "fulfilled" &&
                     abidMarginRes.value.data?.data?.marginAmount,
                 ) || 0
-              : 0;
+              : isKhushab
+                ? Number(
+                    khushabMarginRes.status === "fulfilled" &&
+                      khushabMarginRes.value.data?.data?.marginAmount,
+                  ) || 0
+                : 0;
 
           // margin can be negative (a discount off the base price), so only
           // skip when it's exactly 0 — not when it's negative.
@@ -420,7 +434,7 @@ export default function AllGroups({ headerType, header, searchParams }) {
             return result;
           };
 
-          const isExternalSupplier = isTravelNetwork || isAbidAir;
+          const isExternalSupplier = isTravelNetwork || isAbidAir || isKhushab;
           const displayRooms = isExternalSupplier
             ? applyMarginToRooms(rooms, marginVal)
             : rooms;
@@ -453,7 +467,7 @@ export default function AllGroups({ headerType, header, searchParams }) {
               : pkg.availableRooms !== undefined && pkg.availableRooms !== ""
                 ? pkg.availableRooms
                 : (pkg.groupTicket?.totalSeats ?? "");
-          const availableRooms = isAbidAir
+          const availableRooms = isAbidAir || isKhushab
             ? (pkg.availableRooms ?? "")
             : localAvailableRooms;
 

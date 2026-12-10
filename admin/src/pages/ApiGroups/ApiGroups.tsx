@@ -299,6 +299,7 @@ const SOURCE_LABELS: Record<string, string> = {
     "al-haider": "Al-Haider",
     "travel-network": "Travel Network",
     "abid-air": "Abid Air International",
+    khushab: "Khushab Travels",
     skypass: "SkyPass",
 };
 
@@ -1046,6 +1047,8 @@ export default function ApiGroups() {
                 return { label: "TRAVEL NETWORK", color: "bg-amber-100 text-amber-700 border-amber-200" };
             case "abid-air":
                 return { label: "ABID AIR", color: "bg-cyan-100 text-cyan-700 border-cyan-200" };
+            case "khushab":
+                return { label: "KHUSHAB", color: "bg-teal-100 text-teal-700 border-teal-200" };
             case "skypass":
                 return { label: "SKYPASS", color: "bg-sky-100 text-sky-700 border-sky-200" };
             default:

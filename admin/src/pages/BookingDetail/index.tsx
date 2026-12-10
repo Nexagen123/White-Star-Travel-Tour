@@ -402,6 +402,12 @@ export default function BookingDetail() {
                 className: "border-sky-200 bg-sky-50 text-sky-700",
             };
         }
+        if (source === "khushab") {
+            return {
+                label: "Khushab Travels",
+                className: "border-teal-200 bg-teal-50 text-teal-700",
+            };
+        }
         if (source === "abid-air") {
             return {
                 label: "Abid Air",
@@ -782,7 +788,7 @@ export default function BookingDetail() {
                                     <label className="text-sm text-gray-600">Supplier Name</label>
                                     <p className="text-gray-900 font-medium">{safeBooking.supplierName || safeBooking.groupTicketData?.supplierName || 'N/A'}</p>
                                 </div>
-                                {safeBooking.source === 'abid-air' && (
+                                {(safeBooking.source === 'abid-air' || safeBooking.source === 'khushab') && (
                                     <>
                                         <div>
                                             <label className="text-sm text-gray-600">Supplier Booking ID</label>

@@ -127,6 +127,12 @@ export default function UmrahBooking() {
         className: "border-sky-200 bg-sky-50 text-sky-700",
       };
     }
+    if (source === "khushab") {
+      return {
+        label: "Direct Inventory",
+        className: "border-indigo-200 bg-indigo-50 text-indigo-700",
+      };
+    }
     if (source === "abid-air") {
       return {
         label: "Abid Air International",

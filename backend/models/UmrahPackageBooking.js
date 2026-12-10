@@ -35,6 +35,11 @@ const PassengerDetailSchema = new mongoose.Schema(
       type: Date,
       required: true,
     },
+    gender: {
+      type: String,
+      enum: ["Male", "Female"],
+      required: false,
+    },
     passportExpiry: {
       type: Date,
       required: true,
@@ -230,7 +235,7 @@ const UmrahPackageBookingSchema = new mongoose.Schema(
     // Package Source - to identify if from ZIP accounts or local DB
     packageSource: {
       type: String,
-      enum: ["local-db", "travel-network", "abid-air"],
+      enum: ["local-db", "travel-network", "abid-air", "khushab"],
       default: "local-db",
       required: true,
     },
@@ -359,6 +364,10 @@ const UmrahPackageBookingSchema = new mongoose.Schema(
       default: false,
     },
     supplierError: mongoose.Schema.Types.Mixed,
+    externalBookingMessage: {
+      type: String,
+      default: "",
+    },
 
     // Supplier discount for Travel Network bookings
     // This is the discount given by the Travel Network supplier on the total selling price

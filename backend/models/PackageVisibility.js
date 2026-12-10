@@ -12,7 +12,7 @@ const packageVisibilitySchema = new mongoose.Schema(
     // Source of the package: local-db or an external supplier
     source: {
       type: String,
-      enum: ["local-db", "travel-network", "abid-air"],
+      enum: ["local-db", "travel-network", "abid-air", "khushab"],
       required: true,
       index: true,
     },

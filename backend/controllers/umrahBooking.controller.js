@@ -29,6 +29,21 @@ import {
    HELPER: Parse FormData fields with bracket notation
    Example: "pricing[pricePerPerson]" -> { pricing: { pricePerPerson: value }}
 =========================== */
+import Airline from "../models/Airline.js";
+import {
+  KHUSHAB_SOURCE,
+  KHUSHAB_SUPPLIER_NAME,
+  getKhushabHttpStatus,
+  getKhushabSupplierAccountName,
+  toPublicKhushabError,
+} from "../utils/Khushab-Travels.js";
+import {
+  KHUSHAB_CANCEL_NOTE,
+  getKhushabStatusBlocker,
+  handoffBooking as handoffKhushabBooking,
+  prepareUmrahBooking as prepareKhushabUmrahBooking,
+} from "../utils/khushabBooking.js";
+
 const parseFormData = (body) => {
   const parsed = {};
 
@@ -119,6 +134,21 @@ export const createUmrahBooking = async (req, res) => {
       }
     }
 
+    // Khushab: validate, price server-side and confirm seats before saving.
+    const khushabHandoff =
+      parsedData.packageSource === KHUSHAB_SOURCE
+        ? await prepareKhushabUmrahBooking({
+            packageId: parsedData.packageId,
+            roomType: parsedData.roomType,
+            passengers,
+            displayedTotal: Number(parsedData.pricing?.totalAmount) || 0,
+            airlines: await Airline.find().lean(),
+          })
+        : null;
+    if (khushabHandoff) {
+      packageData = khushabHandoff.packageData;
+    }
+
     // Generate sequential booking number
     const umrahCounter = await BookingCounter.findOneAndUpdate(
       { date: "umrah-global" },
@@ -128,7 +158,12 @@ export const createUmrahBooking = async (req, res) => {
     const bookingNumber = String(umrahCounter.seq).padStart(4, "0");
 
     // Get pricing from parsed data
-    const pricing = parsedData.pricing || {};
+    const pricing = khushabHandoff
+      ? {
+          ...khushabHandoff.pricing,
+          totalAmount: khushabHandoff.pricing.totalPrice,
+        }
+      : parsedData.pricing || {};
     const totalPassengers = passengers?.length || 0;
     const adultCount = passengers.filter((p) => p.type === "Adult").length;
     const childCount = passengers.filter((p) => p.type === "Child").length;
@@ -226,7 +261,12 @@ export const createUmrahBooking = async (req, res) => {
       },
       overallStatus: "On Hold",
       expiresAt,
-      supplierName: bookingSource === "abid-air" ? ABID_AIR_SUPPLIER_NAME : "",
+      supplierName:
+        bookingSource === "abid-air"
+          ? ABID_AIR_SUPPLIER_NAME
+          : khushabHandoff
+            ? KHUSHAB_SUPPLIER_NAME
+            : "",
       supplierBookingStatus: bookingSource === "abid-air" ? "pending" : null,
     };
 
@@ -391,6 +431,25 @@ export const createUmrahBooking = async (req, res) => {
       }
     }
 
+    if (khushabHandoff) {
+      let state;
+      try {
+        state = await handoffKhushabBooking(booking, "umrah", khushabHandoff);
+      } catch (err) {
+        await UmrahPackageBooking.findByIdAndDelete(booking._id);
+        throw err;
+      }
+      if (state === "uncertain") {
+        return res.status(202).json({
+          success: true,
+          data: booking,
+          reconciliationRequired: true,
+          message:
+            "Your request is being processed. Please check My Bookings before trying again.",
+        });
+      }
+    }
+
     if (bookingSource === "abid-air") {
       try {
         const supplierResponse = await createAbidAirBooking(
@@ -486,6 +545,12 @@ export const createUmrahBooking = async (req, res) => {
     });
   } catch (error) {
     console.error("Create Umrah Booking Error:", error.message);
+    if (error.name === "KhushabApiError") {
+      return res.status(getKhushabHttpStatus(error)).json({
+        success: false,
+        ...toPublicKhushabError(error, req.user),
+      });
+    }
     const isAbidAirError = req.body.packageSource === "abid-air";
     res.status(isAbidAirError ? getAbidAirHttpStatus(error) : 400).json({
       success: false,
@@ -1476,7 +1541,15 @@ export const updateOverallStatus = async (req, res) => {
     const packageSource = booking.packageSource || "local-db";
     const isTravelNetwork = packageSource === "travel-network";
     const isAbidAir = packageSource === "abid-air";
-    const isExternalPackage = isTravelNetwork || isAbidAir;
+    const isKhushab = packageSource === KHUSHAB_SOURCE;
+    const isExternalPackage = isTravelNetwork || isAbidAir || isKhushab;
+
+    if (isKhushab && status !== oldStatus) {
+      const blocker = getKhushabStatusBlocker(booking, status);
+      if (blocker) {
+        return res.status(409).json({ success: false, message: blocker });
+      }
+    }
 
     // =========================================
     // GET LINKED PACKAGE (only for non-travel-network bookings)
@@ -1724,6 +1797,174 @@ export const updateOverallStatus = async (req, res) => {
         };
 
         const response = await zipAccountsService.createVoucher(voucherData);
+
+        const createdVoucherId = response?.newVoucher?._id;
+        if (createdVoucherId) {
+          booking.voucherStatus = booking.voucherStatus || {};
+          booking.voucherStatus.zipVoucherId = String(createdVoucherId);
+          booking.voucherStatus.zipVoucherCreatedAt = new Date();
+        }
+      } else if (isKhushab) {
+        const supplierAccountName = getKhushabSupplierAccountName();
+        const supplierAcc = accounts.find(
+          (acc) => acc.account_name === supplierAccountName,
+        );
+
+        if (!supplierAcc) {
+          throw new Error(
+            `"${supplierAccountName}" supplier account not found in ZIP Accounts`,
+          );
+        }
+
+        const supplierDiscount = Math.max(
+          0,
+          Number(req.body.supplierDiscount) || 0,
+        );
+
+        // Persist the supplier discount on the booking document
+        booking.supplierDiscount = supplierDiscount;
+
+        const packageData = booking.packageData || {};
+        const roomType = booking.roomType || "sharing";
+        const roomTypeKeyMap = {
+          double: "double",
+          triple: "triple",
+          quad: "quad",
+          sharing: "shared",
+          shared: "shared",
+        };
+        const roomKey = roomTypeKeyMap[roomType] || roomType;
+
+        // Stored margin = how much we added on top of each supplier price
+        const marginRecord = await TravelNetworkMargin.findOne({
+          type: "umrah",
+          source: KHUSHAB_SOURCE,
+        });
+        const marginPerPax = Math.max(
+          0,
+          Number(marginRecord?.marginAmount) || 0,
+        );
+
+        // packageTotals holds margin-applied (customer) prices;
+        // originalPackageTotals holds the supplier's net prices.
+        const displayTotals = packageData.packageTotals || {};
+        const originalTotals = packageData.originalPackageTotals || {};
+        const incentive = Number(displayTotals.incentive) || 0;
+
+        // displayTotals already includes the incentive — do NOT subtract again.
+        const adultSellingPrice = Math.round(
+          displayTotals[roomKey] || booking.pricing?.pricePerPerson || 0,
+        );
+        const childSellingPrice = Math.round(
+          displayTotals.childWithoutBed ||
+            displayTotals[roomKey] ||
+            adultSellingPrice,
+        );
+        const infantSellingPrice = Math.round(displayTotals.infant || 0);
+
+        // Supplier owes: net price without our margin or incentive
+        const adultOriginalPrice = Math.round(
+          originalTotals[roomKey] ||
+            Math.max(0, adultSellingPrice - incentive - marginPerPax),
+        );
+        const childOriginalPrice = Math.round(
+          originalTotals.childWithoutBed ||
+            originalTotals[roomKey] ||
+            Math.max(0, childSellingPrice - incentive - marginPerPax),
+        );
+        const infantOriginalPrice = Math.round(
+          originalTotals.infant ||
+            Math.max(0, infantSellingPrice - incentive - marginPerPax),
+        );
+
+        const getSellingPrice = (type) =>
+          type === "Child"
+            ? childSellingPrice
+            : type === "Infant"
+              ? infantSellingPrice
+              : adultSellingPrice;
+        const getOriginalPrice = (type) =>
+          type === "Child"
+            ? childOriginalPrice
+            : type === "Infant"
+              ? infantOriginalPrice
+              : adultOriginalPrice;
+
+        const rows = [];
+        let totalSellingPrice = 0;
+        let totalSupplierCost = 0;
+
+        (booking.passengers || []).forEach((pax) => {
+          const paxName =
+            `${pax.title || ""} ${pax.givenName || ""} ${pax.surName || ""}`.trim();
+          const discount = Math.max(0, Number(pax.discount) || 0);
+          const debitAmount = Math.max(0, getSellingPrice(pax.type) - discount);
+          totalSellingPrice += debitAmount;
+
+          rows.push({
+            account: customerAccountId,
+            debit: debitAmount,
+            credit: 0,
+            description: `Umrah Package (${KHUSHAB_SUPPLIER_NAME}), ${paxName} (${pax.type}) - ${booking.bookingNumber}`,
+          });
+
+          // Pax-level discount comes out of our profit, not the supplier's cut.
+          totalSupplierCost += Math.max(0, getOriginalPrice(pax.type));
+        });
+
+        const finalSupplierCost = Math.max(
+          0,
+          totalSupplierCost - supplierDiscount,
+        );
+
+        if (finalSupplierCost > 0) {
+          rows.push({
+            account: supplierAcc._id,
+            debit: 0,
+            credit: finalSupplierCost,
+            description: `${KHUSHAB_SUPPLIER_NAME} Umrah Expense - ${booking.bookingNumber}`,
+          });
+        }
+
+        const profitOrLoss = totalSellingPrice - finalSupplierCost;
+        if (profitOrLoss > 0) {
+          rows.push({
+            account: umrahIncomeAccountId,
+            debit: 0,
+            credit: profitOrLoss,
+            description: `Umrah Profit (${KHUSHAB_SUPPLIER_NAME}) - ${booking.bookingNumber}`,
+          });
+        } else if (profitOrLoss < 0) {
+          rows.push({
+            account: umrahIncomeAccountId,
+            debit: Math.abs(profitOrLoss),
+            credit: 0,
+            description: `Umrah Loss (${KHUSHAB_SUPPLIER_NAME}) - ${booking.bookingNumber}`,
+          });
+        }
+
+        const totalDebit = rows.reduce((sum, row) => sum + (row.debit || 0), 0);
+        const totalCredit = rows.reduce(
+          (sum, row) => sum + (row.credit || 0),
+          0,
+        );
+        if (totalDebit !== totalCredit) {
+          throw new Error(
+            `Voucher is unbalanced. Debit: ${totalDebit}, Credit: ${totalCredit}`,
+          );
+        }
+
+        const response = await zipAccountsService.createVoucher({
+          type: "journalPortal",
+          date: new Date().toISOString().split("T")[0],
+          transactions: rows.map((txn, index) => ({
+            metadata: { id: index },
+            account: txn.account,
+            description: txn.description,
+            debit: txn.debit,
+            credit: txn.credit,
+          })),
+        });
 
         const createdVoucherId = response?.newVoucher?._id;
         if (createdVoucherId) {
@@ -2191,6 +2432,10 @@ export const updateOverallStatus = async (req, res) => {
     // =========================================
     // UPDATE OVERALL STATUS
     // =========================================
+    if (isKhushab && status === "Cancelled") {
+      booking.externalBookingMessage = KHUSHAB_CANCEL_NOTE;
+    }
+
     booking.overallStatus = status;
     booking.expiresAt =
       status === "On Hold" || status === "Pending"

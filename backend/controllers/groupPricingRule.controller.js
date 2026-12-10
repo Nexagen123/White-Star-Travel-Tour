@@ -7,6 +7,7 @@ const KNOWN_PROVIDERS = [
   { key: "travel-network", label: "Travel Network" },
   { key: "skypass", label: "SkyPass" },
   { key: "abid-air", label: "Abid Air International" },
+  { key: "khushab", label: "Khushab Travels" },
 ];
 
 /* ===============================

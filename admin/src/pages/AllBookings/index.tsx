@@ -59,6 +59,12 @@ const getSourceBadge = (source?: string) => {
             className: "border-sky-200 bg-sky-50 text-sky-700",
         };
     }
+    if (source === "khushab") {
+        return {
+            label: "Khushab Travels",
+            className: "border-teal-200 bg-teal-50 text-teal-700",
+        };
+    }
     if (source === "abid-air") {
         return {
             label: "Abid Air",

@@ -7,6 +7,44 @@ import {
   normalizeAbidAirPackage,
 } from "../utils/Abid-Air.js";
 
+import Airline from "../models/Airline.js";
+import {
+  getCachedInventory as getKhushabInventory,
+  getInventoryItem as getKhushabItem,
+  isKhushabId,
+  normalizeKhushabPackage,
+} from "../utils/Khushab-Travels.js";
+
+const fetchNormalisedKhushabPackages = async () => {
+  try {
+    const [items, airlines] = await Promise.all([
+      getKhushabInventory("umrah"),
+      Airline.find().lean(),
+    ]);
+    return items
+      .filter((item) => item.available_seats > 0)
+      .map((item) => normalizeKhushabPackage(item, airlines));
+  } catch (error) {
+    console.error("Khushab Umrah inventory fetch failed:", error.message);
+    return [];
+  }
+};
+
+const fetchNormalisedKhushabPackageById = async (id) => {
+  try {
+    const [item, airlines] = await Promise.all([
+      getKhushabItem("umrah", id),
+      Airline.find().lean(),
+    ]);
+    return item ? normalizeKhushabPackage(item, airlines) : null;
+  } catch (error) {
+    if (error.status !== 404) {
+      console.error("Khushab package fetch failed:", error.message);
+    }
+    return null;
+  }
+};
+
 const asNumber = (value, fallback = 0) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
@@ -183,7 +221,7 @@ export const createPackages = async (req, res) => {
 export const getAllPackages = async (req, res) => {
   try {
     const requestedSource = req.query.source;
-    const allowedSources = ["local-db", "travel-network", "abid-air"];
+    const allowedSources = ["local-db", "travel-network", "abid-air", "khushab"];
     if (requestedSource && !allowedSources.includes(requestedSource)) {
       return res.status(400).json({
         success: false,
@@ -214,6 +252,9 @@ export const getAllPackages = async (req, res) => {
         requestId: abidAirError.requestId,
       });
     }
+
+    // Khushab Travels packages (cached; fetch helper swallows its own errors)
+    const khushabPackages = await fetchNormalisedKhushabPackages();
 
     // 3. Combine (merge)
     let combinedPackages = [...formattedLocal];
@@ -357,6 +398,10 @@ export const getAllPackages = async (req, res) => {
       }
     }
 
+    if (khushabPackages.length > 0) {
+      combinedPackages.push(...khushabPackages);
+    }
+
     const allVisibility = await PackageVisibility.find();
     const visibilityMap = new Map(
       allVisibility.map((record) => [
@@ -390,6 +435,7 @@ export const getAllPackages = async (req, res) => {
         external: TravelNetworkPackages?.length || 0,
         travelNetwork: TravelNetworkPackages?.length || 0,
         abidAir: abidAirPackages.length,
+        khushab: khushabPackages.length,
       },
     });
   } catch (error) {
@@ -547,7 +593,10 @@ export const getTravelNetworkPackages = async (req, res) => {
 export const getPackageById = async (req, res) => {
   try {
     const { id } = req.params;
-    const packageData = await GroupTicketing.findById(id);
+    // Supplier package ids are UUIDs, not Mongo ObjectIds
+    const packageData = isKhushabId(id)
+      ? await fetchNormalisedKhushabPackageById(id)
+      : await GroupTicketing.findById(id);
 
     if (!packageData)
       return res

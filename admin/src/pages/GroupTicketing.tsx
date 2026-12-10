@@ -508,6 +508,9 @@ const GroupTicketing = () => {
     if (source === "travel-network") {
       return { label: "Travel Network", className: "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-900/30 dark:text-sky-300 dark:border-sky-800" };
     }
+    if (source === "khushab") {
+      return { label: "Khushab Travels", className: "bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-900/30 dark:text-teal-300 dark:border-teal-800" };
+    }
     if (source === "abid-air") {
       return { label: "Abid Air", className: "bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-900/30 dark:text-cyan-300 dark:border-cyan-800" };
     }

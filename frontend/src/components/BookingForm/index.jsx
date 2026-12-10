@@ -33,6 +33,9 @@ const isAbidAirGroup = (group = {}) =>
   String(group?.source || group?.packageSource || "").toLowerCase() ===
   "abid-air";
 
+const isKhushabGroup = (group = {}) =>
+  String(group?.source || "").toLowerCase() === "khushab";
+
 export default function BookingForm({ user }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -802,6 +805,25 @@ export default function BookingForm({ user }) {
       return;
     }
 
+    if (isKhushabGroup(groupData)) {
+      const missingDates = formData.passengers.findIndex(
+        (p) => !p.dateOfBirth || !p.passportIssue || !p.passportExpiry,
+      );
+      if (missingDates !== -1) {
+        toast.error(
+          `Passenger ${missingDates + 1}: date of birth, passport issue date and passport expiry date are required for this group`,
+        );
+        return;
+      }
+      const missingGender = formData.passengers.findIndex(
+        (p) => p.type !== "Adult" && !p.gender,
+      );
+      if (missingGender !== -1) {
+        toast.error(`Passenger ${missingGender + 1}: please select gender`);
+        return;
+      }
+    }
+
     const skypassTicketId = groupData?._skypassTicketId;
     if (skypassTicketId) {
       try {
@@ -925,7 +947,10 @@ export default function BookingForm({ user }) {
 
       const response = await axiosInstance.post("/bookings", bookingData);
 
-      if (response.data.success) {
+      if (response.data.reconciliationRequired) {
+        toast.info(response.data.message, { autoClose: 10000 });
+        navigate("/dashboard/my-bookings");
+      } else if (response.data.success) {
         navigate("/dashboard/my-bookings", {
           state: {
             bookingSuccess: true,
@@ -1376,6 +1401,11 @@ export default function BookingForm({ user }) {
                     <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider">
                       DOB
                     </th>
+                    {isKhushabGroup(groupData) && (
+                      <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider">
+                        Passport Issue
+                      </th>
+                    )}
                     <th className="px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider">
                       Expiry
                     </th>
@@ -1455,6 +1485,26 @@ export default function BookingForm({ user }) {
                               <option value="INF">INF</option>
                             )}
                           </select>
+                          {isKhushabGroup(groupData) &&
+                            passenger.type !== "Adult" && (
+                              <select
+                                aria-label="Gender"
+                                value={passenger.gender || ""}
+                                onChange={(e) =>
+                                  handlePassengerChange(
+                                    index,
+                                    "gender",
+                                    e.target.value,
+                                  )
+                                }
+                                required
+                                className="mt-1 w-full min-w-17.5 px-2.5 py-1.5 bg-white border-2 border-slate-200 rounded-lg text-sm focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all"
+                              >
+                                <option value="">Gender</option>
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                              </select>
+                            )}
                         </td>
                         <td className="px-3 py-2.5">
                           <input
@@ -1514,6 +1564,22 @@ export default function BookingForm({ user }) {
                             maxDate={new Date()}
                           />
                         </td>
+                        {isKhushabGroup(groupData) && (
+                          <td className="px-3 py-2.5">
+                            <MaskedDatePicker
+                              value={passenger.passportIssue}
+                              onChange={(date) =>
+                                handlePassengerChange(
+                                  index,
+                                  "passportIssue",
+                                  date,
+                                )
+                              }
+                              size="small"
+                              maxDate={new Date()}
+                            />
+                          </td>
+                        )}
                         <td className="px-3 py-2.5">
                           <div>
                             <MaskedDatePicker

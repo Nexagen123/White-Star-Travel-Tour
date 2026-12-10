@@ -67,7 +67,7 @@ const globalSettingSchema = new mongoose.Schema(
     },
 
     api_key: {
-      enum: ["admin", "al-haider", "travel-network", "skypass", "abid-air"],
+      enum: ["admin", "al-haider", "travel-network", "skypass", "abid-air", "khushab"],
       default: "admin",
       type: String,
     },

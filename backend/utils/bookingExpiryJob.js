@@ -3,8 +3,18 @@ import Booking from "../models/Booking.js";
 import UmrahPackageBooking from "../models/UmrahPackageBooking.js";
 import { restockUmrahPackageRooms } from "../utils/umrahPackageInventory.js";
 import { cancelBooking as cancelAbidAirBooking } from "./Abid-Air.js";
+import {
+  handleExpiredKhushabBooking,
+  syncOpenKhushabBookings,
+} from "./khushabBooking.js";
 
 export const startBookingExpiryJob = () => {
+  setInterval(() => {
+    syncOpenKhushabBookings().catch((err) =>
+      console.error("Khushab sync job error:", err.message),
+    );
+  }, 5 * 60 * 1000);
+
   setInterval(async () => {
     try {
       const expiredBookings = await Booking.find({
@@ -14,6 +24,10 @@ export const startBookingExpiryJob = () => {
 
       for (const booking of expiredBookings) {
         console.log("Running booking expiry job...");
+        if (booking.source === "khushab") {
+          await handleExpiredKhushabBooking(booking);
+          continue;
+        }
         if (booking.source === "abid-air") {
           const supplierIsOnHold = ["on hold", "on_hold"].includes(
             String(booking.supplierBookingStatus || "").toLowerCase(),
@@ -67,6 +81,10 @@ export const startBookingExpiryJob = () => {
       });
 
       for (const booking of expiredUmrahBookings) {
+        if (booking.packageSource === "khushab") {
+          await handleExpiredKhushabBooking(booking);
+          continue;
+        }
         if (booking.packageSource === "abid-air") {
           const supplierIsOnHold = ["on hold", "on_hold"].includes(
             String(booking.supplierBookingStatus || "").toLowerCase(),

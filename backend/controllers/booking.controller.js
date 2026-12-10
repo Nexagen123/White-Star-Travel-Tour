@@ -18,6 +18,18 @@ import {
   getAbidAirHttpStatus,
   getGroupTicketingById as getAbidAirGroupById,
 } from "../utils/Abid-Air.js";
+import {
+  KHUSHAB_SUPPLIER_NAME,
+  getKhushabHttpStatus,
+  getKhushabSupplierAccountName,
+  toPublicKhushabError,
+} from "../utils/Khushab-Travels.js";
+import {
+  KHUSHAB_CANCEL_NOTE,
+  getKhushabStatusBlocker,
+  handoffBooking as handoffKhushabBooking,
+  prepareGroupBooking as prepareKhushabGroupBooking,
+} from "../utils/khushabBooking.js";
 
 // const HOLD_DURATION = 2 * 60 * 60 * 1000;
 // -------------------------
@@ -274,6 +286,17 @@ export const createBooking = async (req, res) => {
       };
     }
 
+    const isKhushabGroup = bookingSource === "khushab";
+
+    // Verify fare and seats live before anything is saved.
+    const khushabHandoff = isKhushabGroup
+      ? await prepareKhushabGroupBooking({
+          groupId,
+          passengers,
+          expectedUnitPrice: Number(pricing.adultBasePrice) || 0,
+        })
+      : null;
+
     // Create the booking (local DB record — har source ke liye banta hai)
     booking = await Booking.create({
       groupId,
@@ -282,13 +305,25 @@ export const createBooking = async (req, res) => {
       sector,
       pnr,
       supplierAccountId,
-      supplierName: isAbidAirGroup ? ABID_AIR_SUPPLIER_NAME : supplierName,
+      supplierName: isAbidAirGroup
+        ? ABID_AIR_SUPPLIER_NAME
+        : isKhushabGroup
+          ? KHUSHAB_SUPPLIER_NAME
+          : supplierName,
       contactPersonName,
       adultsCount,
       childrenCount,
       infantsCount,
       totalPassengers,
-      pricing,
+      // Supplier cost always comes from the live fare, not the browser.
+      pricing: khushabHandoff
+        ? {
+            ...pricing,
+            adultBasePrice: khushabHandoff.unitPrice,
+            childBasePrice: khushabHandoff.unitPrice,
+            infantBasePrice: khushabHandoff.unitPrice,
+          }
+        : pricing,
       passengers,
       flights,
       departureDate,
@@ -365,6 +400,27 @@ export const createBooking = async (req, res) => {
           correlationId: abidAirError.correlationId || undefined,
           reconciliationRequired: uncertainOutcome,
           data: uncertainOutcome ? booking : undefined,
+        });
+      }
+    }
+
+    if (isKhushabGroup) {
+      let state;
+      try {
+        state = await handoffKhushabBooking(booking, "groups", khushabHandoff);
+      } catch (khushabError) {
+        await Booking.findByIdAndDelete(booking._id).catch(() => {});
+        booking = null;
+        throw khushabError;
+      }
+      if (state === "uncertain") {
+        // Kept locally and reconciled by the sync job with the same key.
+        return res.status(202).json({
+          success: true,
+          data: booking,
+          reconciliationRequired: true,
+          message:
+            "Your request is being processed. Please check My Bookings before trying again.",
         });
       }
     }
@@ -657,6 +713,13 @@ export const createBooking = async (req, res) => {
   } catch (err) {
     console.error("❌ Booking creation failed:", err.message);
     console.error("Stack:", err.stack);
+
+    if (err?.name === "KhushabApiError") {
+      return res.status(getKhushabHttpStatus(err)).json({
+        success: false,
+        ...toPublicKhushabError(err, req.user),
+      });
+    }
 
     const isAbidAirError = req.body.source === "abid-air";
     res.status(isAbidAirError ? getAbidAirHttpStatus(err) : 400).json({
@@ -1050,6 +1113,7 @@ const ledgerHiting = async (booking) => {
       "al-haider": "Al-Haider",
       "travel-network": "Travel Network",
       "abid-air": "Abid Air International (Vendor)",
+      khushab: getKhushabSupplierAccountName(),
     };
 
     // Make sure the source exists and map it to the proper name
@@ -1378,6 +1442,15 @@ export const updateBookingStatus = async (req, res) => {
         error.status = 409;
         error.code = "ABID_AIR_INVALID_CANCELLATION_STATE";
         throw error;
+      }
+    }
+
+    if (booking.source === "khushab") {
+      const blocker =
+        status !== oldStatus && getKhushabStatusBlocker(booking, status);
+      if (blocker) throw new Error(blocker);
+      if (status === "cancelled" && oldStatus !== "cancelled") {
+        booking.externalBookingMessage = KHUSHAB_CANCEL_NOTE;
       }
     }
 
@@ -1712,6 +1785,9 @@ export const cancelBooking = async (req, res) => {
 
     booking.status = "cancelled";
     booking.expiresAt = null;
+    if (booking.source === "khushab") {
+      booking.externalBookingMessage = KHUSHAB_CANCEL_NOTE;
+    }
     await booking.save();
 
     await adjustSeatsIfLocalGroup(booking.groupId, seats);

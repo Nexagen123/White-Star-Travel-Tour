@@ -295,6 +295,10 @@ export default function UmrahBookingPage({ user }) {
     String(
       packageData?.source || packageData?.packageSource || "",
     ).toLowerCase() === "abid-air";
+  const isKhushabPackage =
+    String(
+      packageData?.packageSource || packageData?.source || "",
+    ).toLowerCase() === "khushab";
   const packageId =
     packageData?.id ||
     packageData?.packageId ||
@@ -637,6 +641,37 @@ export default function UmrahBookingPage({ user }) {
     }
   };
 
+  // Live seat check before the review step (does not reserve anything).
+  const verifyKhushabAvailability = async () => {
+    if (!isKhushabPackage) return true;
+    const titles = [
+      ...formData.adults.map((p) =>
+        p.title === "Mrs" ? "MRS" : p.title === "Mr" ? "MR" : "MS",
+      ),
+      ...formData.children.map(() => "CHD"),
+      ...formData.infants.map(() => "INF"),
+    ];
+    try {
+      const response = await axiosInstance.post(
+        `/khushab/umrah/packages/${packageId}/availability`,
+        {
+          room_type: selectedRoom,
+          passengers: titles.map((title) => ({ title })),
+        },
+      );
+      if (!response.data?.available) {
+        toast.error(response.data?.message || "Seats not available.");
+        return false;
+      }
+      return true;
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || "Unable to check seat availability.",
+      );
+      return false;
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -648,7 +683,9 @@ export default function UmrahBookingPage({ user }) {
     //   return;
     // }
 
-    const seatsAvailable = await verifyAbidAirPackageAvailability();
+    const seatsAvailable =
+      (await verifyAbidAirPackageAvailability()) &&
+      (await verifyKhushabAvailability());
     if (!seatsAvailable) return;
 
     // Show confirmation dialog
@@ -731,6 +768,9 @@ export default function UmrahBookingPage({ user }) {
         if (p.passportIssue) {
           fd.append(`passengers[${i}][passportIssue]`, p.passportIssue);
         }
+        if (p.gender) {
+          fd.append(`passengers[${i}][gender]`, p.gender);
+        }
         if (p.childType) {
           fd.append(`passengers[${i}][childType]`, p.childType);
         }
@@ -743,7 +783,13 @@ export default function UmrahBookingPage({ user }) {
       });
       const res = await createUmrahBooking(fd);
       if (res.success) {
-        toast.success("Booking submitted! Booking#: " + res.data.bookingNumber);
+        if (res.reconciliationRequired) {
+          toast.info(res.message, { autoClose: 10000 });
+        } else {
+          toast.success(
+            "Booking submitted! Booking#: " + res.data.bookingNumber,
+          );
+        }
         setTimeout(() => navigate("/dashboard/umrah-booking"), 1000);
       }
     } catch (err) {
@@ -831,26 +877,42 @@ export default function UmrahBookingPage({ user }) {
             },
             { label: "DOB *", key: "dateOfBirth", type: "date" },
             { label: "Nationality *", key: "nationality", type: "text" },
+            ...(isKhushabPackage
+              ? [{ label: "Issue *", key: "passportIssue", type: "date" }]
+              : []),
             { label: "Expiry *", key: "passportExpiry", type: "date" },
+            // Titles such as Child / INF / Dr don't imply a gender.
+            ...(isKhushabPackage && (type !== "adult" || pax.title === "Dr")
+              ? [
+                  {
+                    label: "Gender *",
+                    key: "gender",
+                    type: "select",
+                    opts: ["", "Male", "Female"],
+                  },
+                ]
+              : []),
           ].map(({ label, key, type: inputType, opts, placeholder }) => (
             <div key={key}>
               <label style={s.label}>{label}</label>
               {inputType === "select" ? (
                 <select
                   required
-                  value={pax[key]}
+                  value={pax[key] || ""}
                   onChange={(e) => onChange(i, key, e.target.value)}
                   style={s.input}
                 >
                   {opts.map((o) => (
-                    <option key={o}>{o}</option>
+                    <option key={o} value={o}>
+                      {o || "Select"}
+                    </option>
                   ))}
                 </select>
               ) : (
                 <input
                   type={inputType}
                   required
-                  value={pax[key]}
+                  value={pax[key] || ""}
                   placeholder={placeholder}
                   onChange={(e) =>
                     onChange(

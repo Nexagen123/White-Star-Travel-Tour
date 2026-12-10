@@ -9,7 +9,7 @@ import { hasPermission } from "../utils/permissions";
 
 type Period = "AM" | "PM";
 type SlabStatus = "Active" | "Inactive";
-type ApiKey = "admin" | "al-haider" | "travel-network" | "skypass" | "abid-air";
+type ApiKey = "admin" | "al-haider" | "travel-network" | "skypass" | "abid-air" | "khushab";
 
 interface TimeSlab {
     _id: string;
@@ -373,6 +373,7 @@ const GlobalSettings: React.FC = () => {
                                 <option value="travel-network">Travel Network</option>
                                 <option value="skypass">SkyPass</option>
                                 <option value="abid-air">Abid Air International</option>
+                                <option value="khushab">Khushab Travels</option>
                             </select>
                         </div>
 

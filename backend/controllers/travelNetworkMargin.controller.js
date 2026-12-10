@@ -1,6 +1,6 @@
 import TravelNetworkMargin from "../models/TravelNetworkMargin.js";
 
-const ALLOWED_SOURCES = ["travel-network", "abid-air"];
+const ALLOWED_SOURCES = ["travel-network", "abid-air", "khushab"];
 
 const resolveSource = (value) => {
   const source = String(value || "travel-network").trim().toLowerCase();

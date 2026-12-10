@@ -155,6 +155,12 @@ export default function MyBookings() {
         className: "bg-orange-50 text-slate-600 border border-slate-300",
       };
     }
+    if (source === "khushab") {
+      return {
+        label: "Direct Inventory",
+        className: "bg-indigo-50 text-indigo-700 border border-indigo-200",
+      };
+    }
     if (source === "abid-air") {
       return {
         label: "Abid Air",
